@@ -54,8 +54,8 @@ Now we should see the summary screen indicating the type of project and the sele
 <figure>
   <img src="media/VivadoProject.png">
   <figcaption>Vivado Project Screen</figcaption>
-</figure>
-\
+</figure><br>
+
 Before we go any further we need to set up the project defaults. On the left hand side of the Vivado main form you will see a panel called Flow Navigator. The top section of the Flow Navigator panel is called **Project Manager**. Within **Project Manager** click on Settings to bring up the Settings Form.
 
 The first thing to do here is to click on the General option under Project Settings. On this screen you will see a Default Language option. Open the combo box and choose VHDL as the default language.
