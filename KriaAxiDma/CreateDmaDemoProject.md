@@ -42,19 +42,19 @@ Now we specify the Project Type. This will be an RTL Project so select that opti
 
 We now need to select the part for our project. Vivado allows you to select from a list of parts or from a list of development board files. Select the Boards option, scroll down and then select the Kria KR260 Robotics Starter Kit SOM. Click Next.
 
-<figure>
-  <img src="media/DefaultPartSelect.png">
-  <figcaption>Default Part Selection</figcaption>
-</figure>
+<p>
+  <img src="media/DefaultPartSelect.png"><br>
+  <em>Default Part Selection</em>
+</p>
 
 Now we should see the summary screen indicating the type of project and the selected board. Click Finish to exit the wizard and create the project.
 
 ### Setting Up The Project Defaults
 
-<figure>
-  <img src="media/VivadoProject.png">
-  <figcaption>Vivado Project Screen</figcaption>
-</figure><br>
+<p>
+  <img src="media/VivadoProject.png"><br>
+  <em>Vivado Project Screen</em>
+</p>
 
 Before we go any further we need to set up the project defaults. On the left hand side of the Vivado main form you will see a panel called Flow Navigator. The top section of the Flow Navigator panel is called **Project Manager**. Within **Project Manager** click on Settings to bring up the Settings Form.
 
@@ -80,17 +80,17 @@ Once the Block Design is created you should see a blank design with a "+" in the
 
 There should be a green bar at the top of the block diagram. Go to this bar and select "Run Block Automation".
 
-<figure>
-  <img src="media/BlockAutomation.png">
-  <figcaption>Block Automation Fro Zynq UltraScale+ IP Block</figcaption>
-</figure>
+<p>
+  <img src="media/BlockAutomation.png"><br>
+  <em>Block Automation Fro Zynq UltraScale+ IP Block</em>
+</p>
 
 Ensure that the renamed ZYNQ IP Block is selected and that the "Apply Board Presets" option is checked. Click OK. Your ZYNQ block should now look like the one below.
 
-<figure>
-  <img src="media/ZynqInitial.png">
-  <figcaption>Initial Zynq Block</figcaption>
-</figure>
+<p>
+  <img src="media/ZynqInitial.png"><br>
+  <em>Initial Zynq Block</em>
+</p>
 
 Applying the board presets has added some more features to the ZYNQ block. Most obviously we see the two master Axi high performance manager ports: M_AXI_HPM0_FPD & M_AXI_HPM1_FPD. These ports allow the software running on ARM devices to read and write to and from memory mapped peripherals. In our design we will use them to write to the memory mapped registers that control DMA reads and DMA writes.
 
@@ -98,26 +98,26 @@ But what about the DMA Data itself? For that we will need to add to the ZYNQ Blo
 
 Go to PS-PL Configuration and open the Slave Interface. We will enable a single slave interface for reading and writing DMA data in and out of memory. Since DDR4 is single channel we only need the one. Enable the AXI HPC0 FPD slave interface.
 
-<figure>
-  <img src="media/ReCustomizeForDMA.png">
-  <figcaption>Enabling AXI HPC0 FPD slave interface</figcaption>
-</figure>
+<p>
+  <img src="media/ReCustomizeForDMA.png"><br>
+  <em>Enabling AXI HPC0 FPD slave interface</em>
+</p>
 
 Once we have done that there is one more thing we need to do. It's not strictly necessary, but it is a convenience feature. The default fan speed is full speed and the fan can get loud. So we want to enable fan control via PWM. To do this we need to take one of the Triple Timer Counters, TTC 0, and route it to the fan via Extended Multiplexed I/O.
 
 Go to I/O Configuration -> Low Speed -> Processing Unit -> TTC. By default TTC 0-3 should all be checked. Expand TTC 0. Check the Waveout checkbox and select EMIO in the combo box next to it, like the figure below.
 
-<figure>
-  <img src="media/ReCustomizeForFanSpeed.png">
-  <figcaption>Routing TTC 0 to EMIO for fan control</figcaption>
-</figure>
+<p>
+  <img src="media/ReCustomizeForFanSpeed.png"><br>
+  <em>Routing TTC 0 to EMIO for fan control</em>
+</p>
 
 Once these two items have been configured click OK. The ZYNQ block should now look like this:
 
-<figure>
-  <img src="media/ZYNQBlockFinal.png">
-  <figcaption>Completed ZYNQ Block </figcaption>
-</figure>
+<p>
+  <img src="media/ZYNQBlockFinal.png"><br>
+  <em>Completed ZYNQ Block</em>
+</p>
 
 We now have a ZYNQ block with two master Axi ports for DMA control, one slave Axi port for data in/out, and EMIO output for fan control (emio_ttc0_wave_o).
 
@@ -129,19 +129,19 @@ Right click anywhere in the block designs empty space and select Add IP from the
 
 Now double click on it to bring up it's configuration dialog. Since emio_ttc0_wave_o output is a 3 bit counter the Din Width is set to 3. We are routing bit 1, and only bit 1, to the fan's PWM pin so Din From and Din Down To should both be set to 1. This should slice a single bit from the counter. The Dout Width is auto calculated and should be 1. Click on OK.
 
-<figure>
-  <img src="media/SliceConfig.png">
-  <figcaption>Slice configuration</figcaption>
-</figure>
+<p>
+  <img src="media/SliceConfig.png"><br>
+  <em>Slice configuration</em>
+</p>
 
 Now select the Dout[0:0] pin by clicking on it. It should turn orange. Right click on the pin and select "Make External" from the pop-up menu. This should create an external pin connected to Dout[0:0]. Highlight that pin and proceed to rename it "fan_en_b". If you go into the constrains file, top.xdc, you will notice that the fan_en_b output is associated with package pin A12.
 
 Now finally connect the emio_ttc0_wave_o[2:0] output of the ZYNQ block to the Din[2:0] input of the fan_out_slice.
 
-<figure>
-  <img src="media/FanOutSlice.png">
-  <figcaption>Final Fan Out Slice</figcaption>
-</figure>
+<p>
+  <img src="media/FanOutSlice.png"><br>
+  <em>Final Fan Out Slice</em>
+</p>
 
 ### Adding In The System Reset
 
@@ -153,9 +153,9 @@ Now we can run the Connection Automation from the green bar at the top. Ensure a
 
 After block automation completes we will need to manually connect the maxihpm0_fpd_aclk, maxihpm1_fpd_aclk & saxihpc0_fpd_aclk pins to the slowest_sync_clk pin on the Reset block. These are the clock signals for the two master Axi control ports and the Axi slave data port.
 
-<figure>
-  <img src="media/InitialReset.png">
-  <figcaption>Initial Reset Configuration</figcaption>
-</figure>
+<p>
+  <img src="media/InitialReset.png"><br>
+  <em>Initial Reset Configuration</em>
+</p>
 
 ### Adding In DMA
