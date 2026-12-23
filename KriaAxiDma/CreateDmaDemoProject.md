@@ -55,6 +55,7 @@ Now we should see the summary screen indicating the type of project and the sele
   <img src="media/VivadoProject.png">
   <figcaption>Vivado Project Screen</figcaption>
 </figure>
+<br>
 
 Before we go any further we need to set up the project defaults. On the left hand side of the Vivado main form you will see a panel called Flow Navigator. The top section of the Flow Navigator panel is called **Project Manager**. Within **Project Manager** click on Settings to bring up the Settings Form.
 
