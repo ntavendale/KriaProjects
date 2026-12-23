@@ -7,11 +7,11 @@ There are several reasons
 1. We will learn exactly how to configure the various IP blocks in Vivado and understand what they do.
 1. We will learn to implement and then use our very own IP blocks in our Vivado Designs.
 1. We will become familiar with the ins and outs of Xilinx's proxy Dma Driver.
-1. We will learn to interact with the to stream data from our own applications.
+1. We will learn to interact with the stream data from our own applications.
 
 ## First Things First
 
-I am using Vivado 2024.2, which you can download for free you just need to create an AMD account first. I installed Vivado and Vitis, along with the board files. If you use a different version of Vivado to follow along you may need to change the steps accordingly.
+I am using Vivado 2024.2, which you can download for free - you just need to create an AMD account first. I installed Vivado and Vitis, along with the board files. If you use a different version of Vivado to follow along you may need to change the steps accordingly.
 
 I run Windows and my project files are all located in the C:\Development\KriaProjects\KriaAxiDma directory. If you run Linux, or want to use a different location, you will need to alter the steps shown here accordingly.
 
@@ -23,18 +23,18 @@ So let's get started...
 
 ## Building The Firmware.
 
-We will need to create a firmware project and export it from Vivado. Using DMA is going to mean using all three versions of the AXI protocol used by Xilinx - AXI-4, AXI-4 Lite and the AXI-4 Stream protocol. To implement all of these ourselves in HDL would take an exorbitantly long time, so we are going to leverage some of the IP blocks that are distributed with Vivado to do a lot of the heavy lifting for us. To leverage these IP blocks we need to create a Block Diagram for our design.
+We will need to create a firmware project and export it from Vivado. Using DMA is going to mean using all three versions of the AXI protocol used by Xilinx - AXI-4, AXI-4 Lite and the AXI-4 Stream protocol. To implement all of these ourselves in HDL would take an exorbitantly long time, so we are going to leverage some of the IP blocks that are distributed with Vivado to do a lot of the heavy lifting for us. To leverage these IP blocks we need to create a Block Design and add out FPGA code to it.
 
-We could do the entire thing, including the FIFO, using IP blocks but one of the most important ways to leverage the Kria SOM is to include our own custom firmware within the block design. So we will use the IP that comes with Vivado to handle the AXI-4 streams to get data in and out of the firmware from the DDR4 memory via DMA, while we use our own firmware so handle the AXI stream interfaces to run data through our own FIFO.
+We could do the entire thing, including the FIFO, using IP blocks in the Block Design but one of the most important ways to leverage the Kria SOM is to include our own custom firmware within it. So we will use the IP that comes with Vivado to handle the AXI-4 streams to get data in and out of the firmware from the DDR4 memory via DMA, while we use our own firmware so handle the AXI stream interfaces to run data through our own FIFO.
 
 ### Create The Project
 
 Open Vivado. There are two ways you can create new project
 
 1. You can click Create Project on the Quick Start panel or
-1. YOu can use the File->Project->New... menu option
+1. You can use the File->Project->New... menu option
 
-This will open the new New Project wizard. Click Next on tis wizard.
+This will open the new New Project wizard. Click Next on this wizard.
 
 Now we have to give our project a name and location. We are going to call the project "axi_dma_demo" and we are going to use c:/Development/KriaProjects/KriaAxiDma/firmware as the project location. Make sure that the "Create project subdirectory" option is checked and click Next.
 
@@ -56,11 +56,11 @@ Now we should see the summary screen indicating the type of project and the sele
   <em>Vivado Project Screen</em>
 </p>
 
-Before we go any further we need to set up the project defaults. On the left hand side of the Vivado main form you will see a panel called Flow Navigator. The top section of the Flow Navigator panel is called **Project Manager**. Within **Project Manager** click on Settings to bring up the Settings Form.
+Before we go any further we need to set up the project defaults. On the left hand side of the Vivado main form you will see a panel called Flow Navigator. The top section of the Flow Navigator panel is called **Project Manager**. Within **Project Manager** click on Settings to bring up the Settings dialog.
 
 The first thing to do here is to click on the General option under Project Settings. On this screen you will see a Default Language option. Open the combo box and choose VHDL as the default language.
 
-Next click on Synthesis. In the Settings section of the Synthesis screen there is an option to change the Incremental Synthesis. Click on the button labeled "..." and on the form tat opens select the "Disable Incremental Synthesis" radio button. Click OK to save the Incremental Synthesis selection and then click OK again to save the Project Settings.
+Next click on Synthesis. In the Settings section of the Synthesis screen there is an option to change the Incremental Synthesis. Click on the button labeled "..." and on the dialog that opens select the "Disable Incremental Synthesis" radio button. Click OK to save the Incremental Synthesis selection and then click OK again to save the Project Settings.
 
 ### Creating A Constraints File
 
@@ -72,7 +72,7 @@ On the next screen click Create File. We don't need to get creative with the nam
 
 But what goes in it? For this purposes of this exercise we will reuse the existing [constraints file](https://github.com/ntavendale/KriaProjects/blob/main/KriaAxiDma/firmware/constraints/top.xdc). This file contains external clock definitions, the fan speed pin, and the pin outs for the PMOD 4 interface. In addition to these things there are also some settings related to bitfile compression.
 
-### Add A Block Diagram And Set Up The ZYNQ UltraSCALE+
+### Add A Block Design And Set Up The ZYNQ UltraSCALE+
 
 Under Project Manger, in the left most panel, go to the IP Integrator section and click "Create Block Design". Again, we aren't going to be too creative with our naming, so we will just call it "axi_dma". Clock OK to create the block design.
 
