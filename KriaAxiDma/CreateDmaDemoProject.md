@@ -17,7 +17,7 @@ I run Windows and my project files are all located in the C:\Development\KriaPro
 
 Vivado is confused by Windows style paths so I will often write file paths with a forward slash ("/") as the path delimiter, e.g. C:/Development/KriaProjects/KriaAxiDma. You should do the same where indicated if you are also running on Windows.
 
-**A Note On Terminology** Some of the ARM Documentation uses the terms Manager/Subordinate when describing AXI systems. The AMD/Xilinx IP documentation uses the terms Master/Slave. The terms are interchangeable, they both refer to the exact same thing. I am using the AMD/Xilinx convention here so as to match the convention used in the IP Block documentation and in Vivado. This is to help make it easier to follow the tutorial and avoid confusion, especially for those who use English as a _second_ language.
+**A Note On Terminology** Some of the ARM Documentation uses the terms Manager/Subordinate when describing AXI systems. The AMD/Xilinx IP documentation uses the terms Master/Slave. The terms are interchangeable, they both refer to the exact same thing. I am using the AMD/Xilinx convention here so as to match the convention used in the IP Block documentation and in Vivado. This is to help make it easier to follow the tutorial and avoid confusion, especially for those for whom English is a second language.
 
 So let's get started...
 
@@ -185,9 +185,9 @@ The AXI Direct Memory Access also has control ports. DMA reads and writes are st
 
 ### Interrupts
 
-If you look at the AXI Direct Memory Access block you will see two unconnected pins, mm2s_introut & s2mm_introut. These pins are the interrupt controllers for the read and write channels. They aren't configured in Vivado but instead through wriitng values into the control registers. However they must still be connected to the pl_ps_irq[1:0] bus on the ZYNQ block. To do this we need to concatenate the two bit signals into a 2 bit wide bus signal.
+If you look at the AXI Direct Memory Access block you will see two unconnected pins, mm2s_introut & s2mm_introut. These pins are the interrupt outputs for the read and write channels. They aren't configured in Vivado but instead through writing values into the control registers. However, they must still be connected to the pl_ps_irq[1:0] bus on the ZYNQ block. To do this we need to concatenate the two 1-bit signals into a 2-bit wide bus signal.
 
-Right-click on the block design and select Add IP. Type "Concat" and then select the Concat option from the list. Reame it to "InterruptsConcat". Connect the mm2s_introut & s2mm_introut to the in0[0:0] & in1[0:0] pins respectively. Connect the dout[1:0] pin to the pl_ps_irq[1:0] pin on the ZYNQ block.
+Right-click on the block design and select Add IP. Type "Concat" and then select the Concat option from the list. Rename it to "InterruptsConcat". Connect the mm2s_introut & s2mm_introut to the in0[0:0] & in1[0:0] pins respectively. Connect the dout[1:0] pin to the pl_ps_irq[1:0] pin on the ZYNQ block.
 
 <p>
   <img src="media/Interrupts.png"><br>
@@ -206,4 +206,144 @@ Clicking this button will re-arrange the layout of the block design to look some
 <p>
   <img src="media/IPBlocksLayout.png"><br>
   <em>Layout of IP Blocks</em>
+</p>
+
+At this point we have added all of the IP blocks we need that come with Vivado. To complete the block design we need to add in our FIFO and AXI Stream Handler.
+
+### Ring Buffer FIFO
+
+The core of our basic FIFO design is going to be a simple ring buffer FIFO queue. So let's add that first. Go to the sources tab (to the right of the block design), right click and select Add Sources.
+
+On the first page of the Add Sources wizard ensure that the radio button for "Add or create design sources" is selected and click Next. On the next page click Create File and name it "ring_buffer_fifo". Once the file is in the list of files click Finish to save it without adding anything more to the file.
+
+The complete VHDL of the ring buffer FIFO we will use can be found on GitHub at
+https://github.com/ntavendale/KriaProjects/blob/main/KriaAxiDma/firmware/vhdl/ring_buffer_fifo.vhd. Copy and paste the contents of this into the file you have just created. We are going to show the entity section here:
+
+```
+entity ring_buffer_fifo is
+  generic (
+    FIFO_WIDTH : Integer := 32;
+    FIFO_DEPTH : Integer := 128
+  );
+  port (
+    i_clk   : in std_logic;
+    i_reset : in std_logic;
+
+    -- Write port
+    i_write_enabled : in std_logic;
+    i_write_data    : in std_logic_vector(FIFO_WIDTH - 1 downto 0);
+
+    -- Read port:
+    -- if using this fifo pull i_read_enabled high to indicate that
+    -- a data point is being read, and removed, from the head
+    i_read_enabled : in std_logic;
+    -- there is valid data in the head position that can be read
+    -- and o_read_data will contain it
+    o_read_valid   : out std_logic := '0';
+    o_read_data    : out std_logic_vector(FIFO_WIDTH - 1 downto 0);
+
+    -- Flags
+    o_empty      : out std_logic;
+    o_empty_next : out std_logic; -- fifo not empty yet, but will be on next read
+    o_full       : out std_logic;
+    o_full_next  : out std_logic;-- fifo not full yet, but will be on next write
+
+    -- The number of data elements in the FIFO
+    o_element_count : out Integer range FIFO_DEPTH - 1 downto 0
+  );
+end ring_buffer_fifo;
+```
+
+This is a basic FIFO that will reject writes when full, even if write_enabled is pulled high. It defaults to 128 data points, each 32 bits wide. These can be overridden by whatever instantiates it.
+
+### Handling The AXI Stream Data
+
+This is where it starts to get really fun. The AXI-4 and AXI-4 LITE protocols are fairly complex and it's best to use IP to handle them if we can. We could create everything we've done so far in VHDL but designing, building, and testing it all would take far too long, even with AI tools - and there's no guarantee a Large Language Model could deliver better quality results than the IP blocks that come with Vivado.
+
+However, the AXI Stream protocol is fairly simple. AXI-4 and AXI-4 LITE are bidirectional but the AXI Stream protocol is unidirectional from a single master to a single slave. In order to stream data to and from our FIFO we will need to implement both master and slave interfaces.
+
+Go to the sources tab (to the right of the block design), right click and select Add Sources. On the first page of the Add Sources wizard ensure that the radio button for "Add or create design sources" is selected and click Next. On the next page click Create File and name it "axi_stream_io". Once the file is in the list of files click Finish to save it without adding anything more to the file.
+
+The complete VHDL of the stream I/O block can be found here:
+https://github.com/ntavendale/KriaProjects/blob/main/KriaAxiDma/firmware/vhdl/axi_stream_io.vhd.
+
+You can copy and paste this source code into the file you have just created.
+
+**NOTE:** Vivado uses naming conventions for AXI Streams, so when using the files provided don't change the names of the stream inputs and outputs.
+
+#### AXI Stream Input (Slave) Interface
+
+The first thing we need to do is get data in. To do this we need to implement an AXI Stream input that receives data. This interface consists of one output signal and four inputs.
+
+```
+    s_axis_tready : out std_logic := '0';
+    s_axis_tvalid : in std_logic;
+    s_axis_tlast  : in std_logic;
+    s_axis_tdata  : in std_logic_vector(FIFO_WIDTH - 1 downto 0);
+    s_axis_tkeep  : in std_logic_vector((FIFO_WIDTH / 8) - 1 downto 0);
+```
+
+When we are ready to receive data we will assert s_axis_tready high. This lets the AXI Stream port that is sending the data know we are ready to receive it. Each clock cycle in AXI is called a beat and each beat will contain valid data as long as the sender has s_axis_tvalid set high.
+
+s_axis_tdata is the AXI data stream. It is parallel data so we won't need to implement a state machine to read it. s_axis_tkeep indicates which bytes in the data are valid for the current beat.
+
+s_axis_tlast is the signal that lets us know the current beat is the last one containing valid data. When s_axis_tlast goes high we read in the current data and then no more until it is low again with s_axis_tvalid set high.
+
+#### AXI Stream Output (Master) Interface
+
+Once the data is in and has been pushed through our FIFO we then need to send it out. To do this we need to implement an AXI Stream output that can send data. This interface consists of one input signal and four outputs.
+
+```
+    m_axis_tready : in std_logic;
+    m_axis_tvalid : out std_logic;
+    m_axis_tlast  : out std_logic := '0';
+    m_axis_tdata  : out std_logic_vector(FIFO_WIDTH - 1 downto 0);
+    m_axis_tkeep  : out std_logic_vector((FIFO_WIDTH / 8) - 1 downto 0) := (others => '1');
+```
+
+When we are ready to send data we will assert m_axis_tvalid high. This lets the AXI Stream input on the other end know that the m_axis_tdata vector has valid data. However, we have to wait for the receiver to set the m_axis_tready input high before we can start updating m_axis_tdata with each beat.
+
+Finally, when the FIFO is empty, we will set m_axis_tlast high with the last data entry.
+
+### PMOD Output
+
+There is one more output and that is to the external PMOD interface.
+
+```
+   led: out std_logic_vector(7 downto 0)
+```
+
+With every s_axis_tlast signal we get we will update this vector to turn on the LEDs on the PMOD LED peripheral in sequence.
+
+Once the two VHDL files are created in Vivado, the sources panel should look something like this:
+
+<p>
+  <img src="media/Sources.png"><br>
+  <em>Sources Panel</em>
+</p>
+
+### Add The Custom Sources To The Block Design
+
+Right click on the axi_stream_io file in the sources panel. From the pop-up menu select Add Module to Block Design. You should now see a new IP block on the block design like so:
+
+<p>
+  <img src="media/AxiStreamIO.png"><br>
+  <em>Our custom AXI Stream I/O Block</em>
+</p>
+
+First let's wire up the aresetn and aclk pins. The aresetn is the reset signal and it will come from the Processor System Reset block, Reset_Sync. Connect the peripheral_aresetn[0:0] pin on the Reset_Sync block to the aresetn pin of the axi_stream_io block.
+
+Next we need to wire up the clock signal, aclk. This signal will come from the PL/PS system in the ZYNQ block. There are two clock pins on this block, pl_clk0 & pl_clk1, but only pl_clk0 is used. Connect the pl_clk0 pin in the ZYNQ block to the aclk pin on the axi_stream_io block.
+
+Now we need to connect the data input, s_axis. This is our AXI Stream input port and its associated output port, M_AXIS_MM2S, is found on the AXI Direct Memory Access block, axi_dma. Connect the M_AXIS_MM2S port on the axi_dma block to the s_axis port on the axi_stream_io.
+
+Next we connect the data output, m_axis. This is our AXI Stream output port and its associated input port, S_AXIS_S2MM, is found on the AXI Direct Memory Access block, axi_dma. Connect the S_AXIS_S2MM port on the axi_dma block to the m_axis port on the axi_stream_io.
+
+Lastly, we need to connect up the led vector. This is an external interface to the PMOD Led peripheral so highlight the led[7:0] pin, right-click and select "Make External" from the pop-up menu. Highlight the external pin and rename it as "led".
+
+Once axi_stream_io block is connected up, click on the Regenerate Layout button again. You should see something similar to this:
+
+<p>
+  <img src="media/BlockDesignFinal.png"><br>
+  <em>The Final Block Design</em>
 </p>
