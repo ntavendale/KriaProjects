@@ -182,3 +182,28 @@ The AXI Direct Memory Access has two data ports for accessing the memory. M_AXI_
 The SmartConnect handling the data can switch between the read and write masters on the AXI Direct Memory Access depending on which is needed. Since the DDR4 memory is single-channel, it can only do one at a time. We want to rename this SmartConnect "Axi_Data_SMC".
 
 The AXI Direct Memory Access also has control ports. DMA reads and writes are started and stopped by writing control words to registers at certain addresses. The second SmartConnect takes the signals controlling the reads and writes coming from the two master ports on the PS/PL interface - M_AXI_HPM0_FPD and M_AXI_HPM1_FPD - and funnels them to the slave port, S_AXI_LITE. We want to rename this SmartConnect "AXI_Control_SMC".
+
+### Interrupts
+
+If you look at the AXI Direct Memory Access block you will see two unconnected pins, mm2s_introut & s2mm_introut. These pins are the interrupt controllers for the read and write channels. They aren't configured in Vivado but instead through wriitng values into the control registers. However they must still be connected to the pl_ps_irq[1:0] bus on the ZYNQ block. To do this we need to concatenate the two bit signals into a 2 bit wide bus signal.
+
+Right-click on the block design and select Add IP. Type "Concat" and then select the Concat option from the list. Reame it to "InterruptsConcat". Connect the mm2s_introut & s2mm_introut to the in0[0:0] & in1[0:0] pins respectively. Connect the dout[1:0] pin to the pl_ps_irq[1:0] pin on the ZYNQ block.
+
+<p>
+  <img src="media/Interrupts.png"><br>
+  <em>Interrupts Concatenation</em>
+</p>
+
+Now go to the button bar at the top of the diagram tab and click on the Regenerate Layout button. It's the small circle with the arrow.
+
+<p>
+  <img src="media/RegenerateLayout.png"><br>
+  <em>Regenerate Layout</em>
+</p>
+
+Clicking this button will re-arrange the layout of the block design to look something like this:
+
+<p>
+  <img src="media/IPBlocksLayout.png"><br>
+  <em>Layout of IP Blocks</em>
+</p>
