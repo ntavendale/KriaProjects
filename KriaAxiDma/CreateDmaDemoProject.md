@@ -17,7 +17,7 @@ I run Windows and my project files are all located in the C:\Development\KriaPro
 
 Vivado is confused by Windows style paths so I will often write file paths with a forward slash ("/") as the path delimiter, e.g. C:/Development/KriaProjects/KriaAxiDma. You should do the same where indicated if you are also running on Windows.
 
-**A Note On Terminology** Some of the ARM Documentation uses the terms Manager/Subordinate when describing AXI systems. The Xilinx IP documentation uses the terms Master/Slave. The terms are interchangeable, they both refer to the exact same thing, but we will use the Xilinx convention here as it will match the terminology used in the IP Block documentation and in Vivado itself.
+**A Note On Terminology** Some of the ARM Documentation uses the terms Manager/Subordinate when describing AXI systems. The AMD/Xilinx IP documentation uses the terms Master/Slave. The terms are interchangeable, they both refer to the exact same thing. I am using the AMD/Xilinx convention here so as to match the convention used in the IP Block documentation and in Vivado. This is to help make it easier to follow the tutorial and avoid confusion, especially for those who use English as a _second_ language.
 
 So let's get started...
 
@@ -159,3 +159,26 @@ After connection automation completes we will need to manually connect the maxih
 </p>
 
 ### Adding In DMA
+
+Now that we have set up the PS/PL interface, the system reset and the fan control, we need to add in the Direct Memory Access (DMA) that will read and write our data to and from the DDR4 memory.
+
+Right-click on the block design and select Add IP. Type "Direct" into the search bar and then double-click on the "AXI Direct Memory Access" entry. Rename this IP block "axi_dma" and then once again click "Run Connection Automation" on the green bar at the top of the block design.
+
+When the "Run Connection Automation" dialog appears, check the All Automation check box and click OK. If there is still a green bar at the top of the block design, repeat the Connection Automation steps a second time. Doing this will add some more IP blocks; you should now see two AXI SmartConnect IP blocks.
+
+Before we get to them, let's configure the AXI Direct Memory Access. Double-click on the IP block to bring up the Re-customize IP dialog.
+
+By default, the Xilinx AXI Direct Memory Access IP block uses Scatter-Gather (SG) mode, which automates multi-buffer and non-contiguous transfers using descriptor chains. We are going to use standard (Simple) DMA, which moves a single contiguous buffer per transfer, so uncheck the "Enable Scatter Gather Engine" option. We also want to increase the width of the Buffer Length Register to 24. The address width should be 64 bits. When the dialog is set up like the image below click OK.
+
+<p>
+  <img src="media/DmaConfig.png"><br>
+  <em>Dma Configuration</em>
+</p>
+
+Now that we have configured our DMA, let's discuss the two AXI SmartConnect IP blocks added by Vivado when we ran Connection Automation. As seen in the previous dialog, the Memory Map Data Width and Stream Data Width are both 32 bits. However, if you remember back to when we set up the PS/PL interface, the data width of the ports for the DMA data and control signals is 128 bits. One of the jobs of the SmartConnects is to reconcile these differences by either padding the data going in or reducing the width of the data coming out. Let's look at the two individually.
+
+The AXI Direct Memory Access has two data ports for accessing the memory. M_AXI_MM2S is the master port that initiates a read from the DDR memory to the Programmable Logic fabric on the SoC. MM2S means Memory Map to Stream. The second master data port, M_AXI_S2MM, is used to write data to the memory. S2MM means - you guessed it - Stream to Memory Map. Both of these ports are master ports since, whether reading or writing, it is the AXI Direct Memory Access block that will initiate and control the data transfer. Whether reading or writing, however, it will use a single slave port on the MPSoC, S_AXI_HPC0_FPD.
+
+The SmartConnect handling the data can switch between the read and write masters on the AXI Direct Memory Access depending on which is needed. Since the DDR4 memory is single-channel, it can only do one at a time. We want to rename this SmartConnect "Axi_Data_SMC".
+
+The AXI Direct Memory Access also has control ports. DMA reads and writes are started and stopped by writing control words to registers at certain addresses. The second SmartConnect takes the signals controlling the reads and writes coming from the two master ports on the PS/PL interface - M_AXI_HPM0_FPD and M_AXI_HPM1_FPD - and funnels them to the slave port, S_AXI_LITE. We want to rename this SmartConnect "AXI_Control_SMC".
