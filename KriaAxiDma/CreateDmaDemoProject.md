@@ -324,7 +324,7 @@ Once the two VHDL files are created in Vivado, the sources panel should look som
 
 ### Add The Custom Sources To The Block Design
 
-Right click on the axi_stream_io file in the sources panel. From the pop-up menu select Add Module to Block Design. You should now see a new IP block on the block design like so:
+Right-click on the axi_stream_io file in the Sources panel. From the pop-up menu, select Add Module to Block Design. You should now see a new IP block on the block design like so:
 
 <p>
   <img src="media/AxiStreamIO.png"><br>
@@ -335,15 +335,57 @@ First let's wire up the aresetn and aclk pins. The aresetn is the reset signal a
 
 Next we need to wire up the clock signal, aclk. This signal will come from the PL/PS system in the ZYNQ block. There are two clock pins on this block, pl_clk0 & pl_clk1, but only pl_clk0 is used. Connect the pl_clk0 pin in the ZYNQ block to the aclk pin on the axi_stream_io block.
 
-Now we need to connect the data input, s_axis. This is our AXI Stream input port and its associated output port, M_AXIS_MM2S, is found on the AXI Direct Memory Access block, axi_dma. Connect the M_AXIS_MM2S port on the axi_dma block to the s_axis port on the axi_stream_io.
+Now we need to connect the data input, s_axis. This is our AXI Stream input port, and its associated output port, M_AXIS_MM2S, is found on the AXI Direct Memory Access block, axi_dma. Connect the M_AXIS_MM2S port on the axi_dma block to the s_axis port on the axi_stream_io block.
 
-Next we connect the data output, m_axis. This is our AXI Stream output port and its associated input port, S_AXIS_S2MM, is found on the AXI Direct Memory Access block, axi_dma. Connect the S_AXIS_S2MM port on the axi_dma block to the m_axis port on the axi_stream_io.
+Next we connect the data output, m_axis. This is our AXI Stream output port, and its associated input port, S_AXIS_S2MM, is found on the AXI Direct Memory Access block, axi_dma. Connect the S_AXIS_S2MM port on the axi_dma block to the m_axis port on the axi_stream_io block.
 
-Lastly, we need to connect up the led vector. This is an external interface to the PMOD Led peripheral so highlight the led[7:0] pin, right-click and select "Make External" from the pop-up menu. Highlight the external pin and rename it as "led".
+Lastly, we need to connect up the led vector. This is an external interface to the PMOD LED peripheral, so highlight the led[7:0] pin, right-click and select "Make External" from the pop-up menu. Highlight the external pin and rename it "led".
 
-Once axi_stream_io block is connected up, click on the Regenerate Layout button again. You should see something similar to this:
+Once the axi_stream_io block is connected up, click on the Regenerate Layout button again. You should see something similar to this:
 
 <p>
   <img src="media/BlockDesignFinal.png"><br>
   <em>The Final Block Design</em>
 </p>
+
+Once the block design is complete, we need to validate it. In the button bar at the top of the Block Design, click the button with the checkmark on it to validate our design.
+
+<p>
+  <img src="media/ValidateBlockDesign.png"><br>
+  <em>The Final Block Design</em>
+</p>
+
+### Generating A Bitstream & Exporting The Hardware
+
+Once the block design is complete and validated, we need to create a bitstream for the FPGA fabric on the MPSoC. In order to do this, we need to wrap our entire Block Design in an HDL layer so that the synthesis tools can parse and compile it.
+
+Under Sources, highlight the axi_dma (axi_dma.bd) node that represents the block design. Right-click on it and select "Create HDL Wrapper". When the dialog appears, make sure the option selected is "Let Vivado manage wrapper and auto-update", then click OK.
+
+When the wrapper is created, the axi_dma node will be called axi_dma_wrapper with a blue dot next to it, just like a regular VHDL file.
+
+In order to properly synthesize the design and create a bitstream, the Block Design wrapper needs to be at the top of the design hierarchy. So right-click on the axi_dma_wrapper node and select "Set as top" from the pop-up menu. Once the sources finish updating, the axi_dma_wrapper node should be in bold font.
+
+Now we are ready to create our bitstream. To do this click the Generate Bitstream button as shown below.
+
+<p>
+  <img src="media/GenerateBitstream.png"><br>
+  <em>Generate Bitstream</em>
+</p>
+
+Since we have never synthesized or implemented this design before, it will show a dialog asking if we wish to do this first. Click Yes.
+
+Depending on the PC you are running on, synthesizing & implementing a design along with generating a bitstream can take anywhere from 5 to 20 minutes. When the Write Bitstream operation is complete, choose the View Reports option.
+
+**NOTE:** It took me several attempts to write the bitstream. After two errors, I realized my PC was unplugged from the network. Once I plugged it back in and got internet access, it worked. I don't know if this is a coincidence or the vagaries of Vivado, but it's something to keep in mind.
+
+Now that we have a bitstream, it is time to export the hardware. Go to the File menu and select File->Export->Export Hardware. This will bring up the Export Hardware Platform wizard. Click Next.
+
+On the Output page, ensure that the "Include Bitstream" option is checked. Click Next.
+
+On the Files screen, set the XSA file name to "axi_dma". I like to export hardware to a subdirectory called output, so add "/output" to the end of the output folder name. In my case, that made it:
+
+```
+c:/Development/KriaProjects/KriaAxiDma/firmware/axi_dma_demo/output
+```
+
+Click Next to get to the summary screen and then click Finish to export the hardware. There should now be a file called axi_dma.xsa in the c:\Development\KriaProjects\KriaAxiDma\firmware\axi_dma_demo\output folder on your PC.
