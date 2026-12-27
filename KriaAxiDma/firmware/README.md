@@ -133,7 +133,7 @@ Log into the KRIA and create a /home/ubuntu/development/axi_dma_demo directory
 Now on your PC you will need to copy up your .dtsi and .bin files.
 
 ```
-cd C:\Development\KriaKR260Projects\KriaAxiDma\axi_dma_demo\outputs
+cd C:\Development\KriaProjects\KriaAxiDma\firmware\axi_dma_demo\outputs
 scp pl.dtsi ubuntu@192.168.9.37:/home/ubuntu/development/axi_dma_demo/pl.dtsi
 scp axi_dma_demo.bin ubuntu@192.168.9.37:/home/ubuntu/development/axi_dma_demo/axi_dma_demo.bin
 

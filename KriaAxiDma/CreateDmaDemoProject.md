@@ -1,5 +1,10 @@
 # Creating The Axi Dma Demo Project From Scratch
 
+<p>
+  <img src="media/Kria.png"><br>
+  <em>KR260 With LED Peripheral For Basic FIFO Project</em>
+</p>
+
 This folder contains everything needed to recreate the Axi Dma Demo project and build it. But what if you want to recreate the project from scratch? Why would we do this?
 
 There are several reasons:
@@ -21,7 +26,7 @@ Vivado is confused by Windows style paths so I will often write file paths with 
 
 So let's get started...
 
-## Building The Firmware.
+## Building The Firmware
 
 We will need to create a firmware project and export it from Vivado. Using DMA is going to mean using all three versions of the AXI protocol used by Xilinx - AXI-4, AXI-4 Lite and the AXI-4 Stream protocol. To implement all of these ourselves in HDL would take an exorbitantly long time, so we are going to leverage some of the IP blocks that are distributed with Vivado to do a lot of the heavy lifting for us. To leverage these IP blocks we need to create a Block Design and add our FPGA code to it.
 
@@ -127,7 +132,7 @@ The fan speed is controlled with Pulse Width Modulation (PWM). To set the speed 
 
 Right click anywhere in the block design's empty space and select Add IP from the pop-up menu. In the search bar type "Slice". You should get a few options coming up. The one you want is simply called Slice. Double click on it to add a slice to the block design. Go to the Block Properties and rename it to "fan_out_slice".
 
-Now double click on it to bring up its configuration dialog. Since the emio_ttc0_wave_o output is a 3 bit counter the Din Width is set to 3. We are routing bit 1, and only bit 1, to the fan's PWM pin so Din From and Din Down To should both be set to 1. This should slice a single bit from the counter. The Dout Width is auto calculated and should be 1. Click on OK.
+Now double click on it to bring up its configuration dialog. Since the emio_ttc0_wave_o output is a 3 bit counter the Din Width is set to 3. We are routing bit 2, and only bit 2, to the fan's PWM pin so Din From and Din Down To should both be set to 2. This should slice a single bit from the counter. The Dout Width is auto calculated and should be 1. Click on OK.
 
 <p>
   <img src="media/SliceConfig.png"><br>
@@ -382,10 +387,264 @@ Now that we have a bitstream, it is time to export the hardware. Go to the File 
 
 On the Output page, ensure that the "Include Bitstream" option is checked. Click Next.
 
-On the Files screen, set the XSA file name to "axi_dma". I like to export hardware to a subdirectory called output, so add "/output" to the end of the output folder name. In my case, that made it:
+On the Files screen, set the XSA file name to "axi_dma_demo". I like to export hardware to a subdirectory called outputs, so add "/outputs" to the end of the output folder name. In my case, that made it:
 
 ```
-c:/Development/KriaProjects/KriaAxiDma/firmware/axi_dma_demo/output
+c:/Development/KriaProjects/KriaAxiDma/firmware/axi_dma_demo/outputs
 ```
 
-Click Next to get to the summary screen and then click Finish to export the hardware. There should now be a file called axi_dma.xsa in the c:\Development\KriaProjects\KriaAxiDma\firmware\axi_dma_demo\output folder on your PC.
+Click Next to get to the summary screen and then click Finish to export the hardware. There should now be a file called axi_dma_demo.xsa in the c:\Development\KriaProjects\KriaAxiDma\firmware\axi_dma_demo\outputs folder on your PC.
+
+## Building The KRIA Application
+
+Now that we have built and exported our firmware, we need to create the application to load onto our KRIA board. The application has two main components - the bitfile for the FPGA and the device tree overlay that, combined with a Linux kernel module, allows the Ubuntu kernel to treat it like another hardware device. We already have the bitfile, so now we need the device tree overlay.
+
+### Creating The Device Tree Source Include File
+
+The first thing we need to do is download the Linux device tree generator for the Xilinx SDK. You can find this on GitHub here: https://github.com/Xilinx/device-tree-xlnx. You will need to clone this repository. I cloned it into the c:\Development\device-tree-xlnx directory on my local PC. Once you have cloned it, you need to open Git Bash in that directory (or cd to it) and check out the branch that matches the version of Vivado that the hardware description file was exported from. I used version 2024.2 of Vivado, so I checked out the branch for that version like so:
+
+```
+git checkout xlnx_rel_v2024.2
+```
+
+Now it's time to take a little shortcut. We are going to use the xsct utility that was installed with Vitis (remember, we needed to install that along with Vivado in the beginning). Rather than type out the individual commands, I'm going to cheat a little and use a Tcl script I developed, which you can find here: https://github.com/ntavendale/KriaProjects/blob/main/KriaAxiDma/firmware/build_outputs.tcl.
+
+Copy this script into the C:\Development\KriaProjects\KriaAxiDma\firmware directory or whichever folder is one level above your project directory. If you are using a different file structure than I am, you will need to edit the script and update the workspace_path, xsa_file & repo_path variables at the top to match your paths.
+
+Now you can run xsct from wherever you installed Vitis using the tcl script as an input. You will need to update the xsct path to match your install of Vitis.
+
+```
+C:\Xilinx\Vitis\2024.2\bin\xsct build_outputs.tcl
+```
+
+You should now find a pl.dtsi file in your c:\Development\KriaProjects\KriaAxiDma\firmware\axi_dma_demo\outputs folder. There will also be a file called axi_dma_demo.bit, which is the FPGA bitfile we created earlier.
+
+**NOTE:** The bitfile may also be called axi_dma_demo.bin. If it is, just rename it to .bit.
+
+The pl.dtsi file is autogenerated by xsct, and if we were going to use direct DMA it would be all we need. However, we are going to use proxy DMA, along with the open source Xilinx proxy DMA driver, so we are going to need to do a little prep work on this file before using it to build our overlay.
+
+In order to stream data into our FPGA fabric, and FIFO, using Direct Memory Access, we need to store it somewhere. In other words, we need some memory to directly access that won't be overwritten by the OS or any applications running on it. So we are going to alter the pl.dtsi file to reserve that memory.
+
+At the top of the pl.dtsi file you will find the header section.
+
+```
+/dts-v1/;
+/plugin/;
+```
+
+Directly under this section, but above the `&fpga_full` section describing the FPGA itself, you are going to place the following section to reserve 64MB of _physical_ memory, which should be more than enough for our purposes.
+
+```
+/* Reserve memory for DMA Proxy Buffers */
+&{/} {
+    reserved_memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+
+        dma_proxy_reserved: buffer {
+            compatible = "shared-dma-pool";
+            size = <0x0 0x4000000>; /* 64MB - More than enough for a simple FIFO with one read and one write channel */
+            alignment = <0x0 0x00001000>; /* 4KB alignment */
+            reusable;
+        };
+    };
+};
+```
+
+Now move to the bottom of the file. We are eventually going to access our DMA read and write channels via character devices in the /dev directory. Those devices will look like files and will need names. We are going to call them "dma_proxy_tx" & "dma_proxy_rx". They need to be associated with the two DMA channels in the DMA section of the file. To do this, add the following to the bottom of the file.
+
+```
+&amba {
+    dma_proxy {
+        compatible = "xlnx,dma_proxy";
+        dmas = <&axi_dma 0  &axi_dma 1>;
+        dma-names = "dma_proxy_tx", "dma_proxy_rx";
+    };
+};
+```
+
+If you want a more detailed description of this file, and its various sections, you can find it here: https://github.com/ntavendale/KriaProjects/blob/main/KriaAxiDma/DeviceTreeReadme.md.
+
+### Creating The Device Tree Overlay On The KRIA
+
+My KRIA board is going to be running Ubuntu 22.04 LTS. If you have just pulled your KRIA board out of the box and haven't set it up yet, I have written a step-by-step guide for doing so here: https://github.com/ntavendale/KriaProjects/tree/main/InitialSetup.
+
+The setup was done with Ubuntu 24.04, but the same instructions will still work with the version of Ubuntu, 22.04 LTS, being used for this example. My KRIA has an IP address of 192.168.9.37. Update the instructions for your IP address.
+
+**NOTE:** If you are running Linux, you can do most of this locally.
+
+The first thing we need to do is ssh into the board like so:
+
+```
+ssh ubuntu@192.168.9.37
+```
+
+Once there, create a development/axi_dma_demo directory in the home directory.
+
+```
+mkdir -p ./development/axi_dma_demo
+```
+
+Now, back on Windows, go to the c:\Development\KriaProjects\KriaAxiDma\firmware\axi_dma_demo\outputs folder and use scp to copy up the pl.dtsi file and the FPGA bitfile:
+
+```
+cd C:\Development\KriaProjects\KriaAxiDma\firmware\axi_dma_demo\outputs
+scp pl.dtsi ubuntu@192.168.9.37:/home/ubuntu/development/axi_dma_demo/pl.dtsi
+scp axi_dma_demo.bit ubuntu@192.168.9.37:/home/ubuntu/development/axi_dma_demo/axi_dma_demo.bit
+```
+
+Now let's log back into the KRIA and navigate to our axi_dma_demo directory.
+
+We need to create a shell.json metadata file that tells the dfx-mgr utility (via xmutil) how to load the app.
+
+```
+echo '{ "shell_type" : "XRT_FLAT", "num_slots": "1" }' > shell.json
+```
+
+After creating this file we need to compile our include file, pl.dtsi, into a device tree binary overlay, .dtbo, file. To do that we will use the device tree compiler that comes with Ubuntu.
+
+```
+dtc -@ -O dtb -o axi_dma_demo.dtbo pl.dtsi
+```
+
+The device tree compiler will generate a couple of warnings, but you can safely ignore them.
+
+You should now have a file called axi_dma_demo.dtbo in the axi_dma_demo directory. Now that we have the overlay file, we no longer need the .dtsi file. We can remove it and move up one directory level.
+
+```
+rm pl.dtsi
+cd ..
+```
+
+Now we will use the xmutil utility to load our firmware app onto the KRIA. xmutil must be run as root. To start, let's look at the apps already available.
+
+```
+sudo xmutil listapps
+```
+
+Listing the apps should show something like this:
+
+```
+Accelerator          Accel_type    Base             Base_type  #slots(PL+AIE) Active_slot
+
+k26-starter-kits     XRT_FLAT      k26-starter-kits XRT_FLAT   (0+0)          0,
+```
+
+This tells us that the k26-starter-kits app is the only one available and it is loaded in slot 0, making it the active application.
+
+Now let's copy our application over and list the apps again.
+
+```
+sudo cp -r axi_dma_demo/ /lib/firmware/xilinx/
+sudo xmutil listapps
+```
+
+You should now see our app listed in active slot -1.
+
+```
+Accelerator          Accel_type    Base             Base_type  #slots(PL+AIE) Active_slot
+
+axi_dma_demo         XRT_FLAT      k26-starter-kits XRT_FLAT   (0+0)          -1,
+k26-starter-kits     XRT_FLAT      k26-starter-kits XRT_FLAT   (0+0)          0,
+```
+
+To load our app, we first need to unload the current app and then load ours.
+
+```
+sudo xmutil unloadapp
+sudo xmutil loadapp axi_dma_demo
+```
+
+If you list the apps again, you should now see ours in slot 0, and then... nothing. To use our app we need the kernel module.
+
+## Building The Kernel Module
+
+AMD/Xilinx provides an open source DMA proxy kernel module. We will need to clone the repo, then build and install it.
+
+```
+cd ~/development
+git clone https://github.com/Xilinx-Wiki-Projects/software-prototypes.git
+cd software-prototypes/linux-user-space-dma/Software/Kernel
+```
+
+Now we need to create a Makefile using nano.
+
+```
+nano Makefile
+```
+
+Copy the contents here into the Makefile:
+
+```
+INC = /home/ubuntu/development/software-prototypes/linux-user-space-dma/Software/Common/
+EXTRA_CFLAGS += -I$(INC)
+
+obj-m += dma-proxy.o
+all:
+    make -C /lib/modules/$(shell uname -r)/build M=$(PWD) modules
+clean:
+    make -C /lib/modules/$(shell uname -r)/build M=$(PWD) clean
+```
+
+Make is fussy when it comes to spaces vs. tabs, so when you copy and paste the text above you may need to massage it a little. After the all: and clean: there should be a tab on the next line in front of the make commands, not spaces.
+
+You can also change the code to enable an internal test and trace logging.
+
+To enable the internal test, open dma-proxy.c and look for the line:
+
+```
+static unsigned internal_test = 0;
+```
+
+Change it to:
+
+```
+static unsigned internal_test = 1;
+```
+
+To enable trace logging, open dma-proxy.c and look for the line:
+
+```
+static unsigned trace = 0;
+```
+
+Change it to:
+
+```
+static unsigned trace = 1;
+```
+
+Now let's make the kernel driver:
+
+```
+make
+```
+
+Now we will load the kernel module using insmod:
+
+```
+sudo insmod /home/ubuntu/development/software-prototypes/linux-user-space-dma/Software/Kernel/dma-proxy.ko
+```
+
+Now run the following command:
+
+```
+ls /dev/dma*
+```
+
+You should see two entries for our DMA proxy channels:
+
+```
+/dev/dma_proxy_rx
+/dev/dma_proxy_tx
+```
+
+The last step now is to make these character device files accessible from userland.
+
+```
+sudo chmod 666 /dev/dma_proxy_rx
+sudo chmod 666 /dev/dma_proxy_tx
+```
+
+Now a userland process can read and write to the DMA without needing to run as root.
