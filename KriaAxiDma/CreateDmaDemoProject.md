@@ -560,7 +560,7 @@ If you list the apps again, you should now see ours in slot 0, and then... nothi
 
 ## Building The Kernel Module
 
-AMD/Xilinx provides an open source DMA proxy kernel module. We will need to clone the repo, then build and install it.
+AMD/Xilinx provides an open source DMA proxy kernel module (https://github.com/Xilinx-Wiki-Projects/software-prototypes/). We will need to clone the repo, then build and install it.
 
 ```
 cd ~/development
@@ -591,7 +591,7 @@ Make is fussy when it comes to spaces vs. tabs, so when you copy and paste the t
 
 You can also change the code to enable an internal test and trace logging.
 
-To enable the internal test, open dma-proxy.c and look for the line:
+To enable the internal test, open **dma-proxy.c** and look for the line:
 
 ```
 static unsigned internal_test = 0;
@@ -648,3 +648,140 @@ sudo chmod 666 /dev/dma_proxy_tx
 ```
 
 Now a userland process can read and write to the DMA without needing to run as root.
+
+## Building A Userland Application
+
+AMD/Xilinx supplies the source code for a test application written in C; however, we are going to write our user application in Pascal. Why? Simple.
+
+1. Pascal is strongly typed.
+1. Pascal is memory safe and, because of the way it handles strings, impervious to buffer overrun attacks.
+1. Pascal is compiled and has no garbage collector.
+1. Pascal was designed as a teaching language, and we are trying to learn to use the Proxy DMA driver.
+1. Pascal allows us to use the mORMot2 REST library, which we will make extensive use of in our _next_ project (https://github.com/synopse/mORMot2).
+
+So, for now we are going to clone my KRIA Projects repo (https://github.com/ntavendale/KriaProjects/) and build the Pascal app using the Free Pascal compiler. And for all you "rustaceans" out there, don't worry. I promise it won't hurt a bit.
+
+If you don't have the Free Pascal compiler already, you can install it with the following commands:
+
+```
+ sudo apt update
+ sudo apt install -y fpc
+```
+
+So let's start by cloning the Kria projects repo under ~/development and navigating to the project directory.
+
+```
+git clone https://github.com/ntavendale/KriaProjects.git
+cd ~/development/KriaProjects/KriaAxiDma/dma-proxy-test
+```
+
+If we go to DmaTypes.pas we will find a definition for a TChannelBuffer type.
+
+```
+  TProxyStatus = (psNoError = 0, psBusy = 1, psTimeout = 2, psError = 3);
+
+  PChannelBuffer = ^TChannelBuffer;
+
+  TChannelBuffer = record
+  	Buffer: array [0..(BUFFER_ARRAY_LENGTH - 1)] of Cardinal;
+	  Status: TProxyStatus;
+	  Length: Cardinal;
+    Dummy0: Cardinal;
+    Dummy1: Cardinal;
+  end;
+```
+
+This type holds the data that we are going to send and receive through our FIFO.
+
+We also find several constants defined, but the two most important are BUFFER_SIZE_BYTES & BUFFER_COUNT. These need to match the definitions in the kernel module.
+
+```
+  BUFFER_SIZE_BYTES       = (128 * 1024); // must match driver exactly
+  BUFFER_COUNT            = 32;           // driver only
+```
+
+If you update these in the kernel module code, you need to update any user app that works with it.
+
+Now look at TxChannel.pas. In this file we define our channel consisting of a fixed array of channel buffers.
+
+```
+type
+  PTxChannelBuffers = ^TTxChannelBuffers;
+  TTxChannelBuffers = array[0..(TX_BUFFER_COUNT - 1)] of TChannelBuffer;
+
+  PTxChannel = ^TTxChannel;
+  TTxChannel = record
+    ChannelBuffers: PTxChannelBuffers;
+    FileDescriptor: Integer;
+	  ThreadId: Uint64;
+  end;
+
+var
+  TxChannels: array[0 .. (TX_CHANNEL_COUNT -1)] of TTxChannel;
+```
+
+However, we have only one receive and one transmit channel in our design, so TX_CHANNEL_COUNT will be 1.
+
+The other thing to note is how we store the data in memory. An application runs in virtual memory managed by the OS. Our DMA firmware can only access physical memory.
+
+If you open the dmaProxyTest.dpr project file, you will see that instead of malloc and free, which allocate and deallocate memory, we use fpMMap. This function maps a physical address to a file descriptor we have opened to /dev/dma_proxy_tx.
+
+```
+RxChannels[i].FileDescriptor := fpOpen(channel_name, O_RDWR);
+
+// Open the file descriptors for each tx channel and map the kernel driver memory into user space
+// DMA cannot use virtual addresses. It needs a PHYSICAL memory address. So instead of allocating
+// memory using getmem, allocmem or whatever we will use fpMMap to map physical to the character device
+// and use that address as our buffer pointer.
+// Because we defined a TChannelBuffers type TxChannels[i].ChannelBuffers won't be an opaque pointer.
+
+// We just allocate the size of that. We don't need to do calculate it's size
+RxChannels[i].ChannelBuffers := PRxChannelBuffers(fpMmap(nil, sizeof(TRxChannelBuffers), PROT_READ or PROT_WRITE, MAP_SHARED, RxChannels[i].FileDescriptor, 0));
+```
+
+Let's build our Pascal app and run it.
+
+```
+fpc -odmaProxyTest dmaProxyTest.dpr
+./dmaProxyTest 1 128 1
+```
+
+This should write 128KB of data through a single DMA Tx channel and read it back from the Rx channel after passing it through the FIFO. If it is successful, you should see the illuminated LED progress on the LED peripheral and get the following output:
+
+```
+DMA Proxy Test (3)
+  Transfer Count     : 1
+  Transfer Data Size : 128 Kb
+  Verify             : True
+  TxChannelBuffer Size Size : 131088 Bytes
+  TxChannel Size Size       : 24 Bytes
+  RxChannel Size Size       : 24 Bytes
+Set up TxWrite channels
+TX#0: 0x0000FFFF8E83F000
+Set up TxRead channels
+RX#0: 0x0000FFFF8E43E000
+Starting Rx thread
+Number of transfers that is less than the number of buffers
+Starting Tx thread
+Tx[0].Buffer[0]: 0
+Tx[0].Buffer[32767]: 32767
+Start Tx Transfer
+Finish Tx Transfer
+Rx[0].Buffer[0]: 0
+Rx[0].Buffer[32767]: 32767
+Time: 6072 microseconds
+Transfer size: 128 KB
+Throughput 21.586 MB / sec
+
+So long and thanks for all the fish!
+DMA proxy test complete
+```
+
+Below is a video of the completed project. Notice how the LED light progresses each time the user app is run.
+
+<p>
+  <video src="media/KriaDemo.mov" controls width="640">
+    <a href="media/KriaDemo.mov">Download the demo video (KriaDemo.mov)</a>
+  </video><br>
+  <em>DMA Proxy Test Running On The KR260</em>
+</p>

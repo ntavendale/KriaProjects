@@ -255,11 +255,11 @@ static unsigned trace = 1;
 make
 ```
 
-## Install The Kernal Module
+## Install The Kernel Module
 
-There should now be dma-proxy.ko file in the directory. This is a kernal object that can be dynamically loaded into the kernal space.
+There should now be dma-proxy.ko file in the directory. This is a kernel object that can be dynamically loaded into the kernel space.
 
-If you have enabled trace logging you can inspect the output. To do this open a second, seperate ssh terminal to the KRIA and run the following:
+If you have enabled trace logging you can inspect the output. To do this open a second, separate ssh terminal to the KRIA and run the following:
 
 ```
 sudo dmesg -w
