@@ -779,9 +779,6 @@ DMA proxy test complete
 
 Below is a video of the completed project. Notice how the LED light progresses each time the user app is run.
 
-<p>
-  <video src="https://github.com/ntavendale/KriaProjects/tree/main/KriaAxiDma/media/KriaDemo.mov" controls width="640">
-    <a href="https://github.com/ntavendale/KriaProjects/tree/main/KriaAxiDma/media/KriaDemo.mov">Download the demo video (KriaDemo.mov)</a>
-  </video><br>
-  <em>DMA Proxy Test Running On The KR260</em>
-</p>
+https://github.com/user-attachments/assets/b8418adc-64fa-4800-8070-7e10b616b114
+
+
